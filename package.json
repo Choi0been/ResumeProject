@@ -1,0 +1,25 @@
+{
+  "name": "aljaldak",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
+    "lucide-vue-next": "^0.468.0",
+    "pinia": "^3.0.0",
+    "pretendard": "^1.3.9",
+    "vue": "^3.5.0",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.0",
+    "playwright": "^1.55.0",
+    "prettier": "^3.10.3",
+    "vite": "^7.0.0"
+  }
+}

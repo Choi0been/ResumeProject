@@ -1,0 +1,500 @@
+﻿<script setup>
+import { ref, computed, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import {
+  GraduationCap,
+  Trophy,
+  Award,
+  Languages,
+  BookOpen,
+  BriefcaseBusiness,
+  Plus,
+  Pencil,
+  Trash2,
+  School,
+  Landmark,
+  ChevronDown,
+  Eye,
+  X,
+  Download,
+  Lightbulb,
+  Sparkles,
+  UserRound,
+  FilePenLine,
+  FolderOpen,
+} from "lucide-vue-next";
+import Bird from "./Bird.vue";
+import { useProfile, request } from "./store";
+import { groups, fields, seed } from "./model";
+import { download } from "./pdf";
+const store = useProfile(),
+  route = useRoute(),
+  router = useRouter();
+const d = computed(() => store.data),
+  page = computed(() => route.path);
+const nav = ["/", "/letter", "/portfolio"],
+  titles = ["이력 관리", "자기소개서", "포트폴리오"],
+  icons = [
+    GraduationCap,
+    Trophy,
+    Award,
+    Languages,
+    BookOpen,
+    BriefcaseBusiness,
+  ];
+const tab = ref(0),
+  menu = ref(false),
+  modal = ref(""),
+  msg = ref(""),
+  busy = ref(false),
+  index = ref(-1),
+  row = ref([]),
+  high = ref(false);
+const g = computed(() => (page.value === "/portfolio" ? 5 : tab.value));
+const labels = computed(() =>
+  !g.value && high.value ? ["학교명"] : fields[g.value],
+);
+const progress = computed(
+  () => d.value.rows.slice(0, 5).filter((a) => a.length).length * 20,
+);
+let timer;
+function toast(t) {
+  msg.value = t;
+  clearTimeout(timer);
+  timer = setTimeout(() => (msg.value = ""), 3200);
+}
+onMounted(async () => {
+  try {
+    store.data = (await request("profile")) || structuredClone(seed);
+  } catch {
+    toast("서버 연결 실패");
+  }
+});
+function login(value) {
+  store.logged = value;
+  localStorage.logout = value ? "0" : "1";
+  menu.value = false;
+  router.replace(value ? "/" : "/login");
+}
+function edit(i = -1) {
+  index.value = i;
+  row.value =
+    i < 0
+      ? Array.from({ length: fields[g.value].length }, () => "")
+      : [...d.value.rows[g.value][i]];
+  high.value = row.value.length === 1;
+  if (!g.value) {
+    row.value[6] ||= "N";
+    row.value[7] ||= "4.5";
+    row.value[8] ||= "4.5";
+  }
+  modal.value = "edit";
+}
+async function save(action) {
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    const data = JSON.parse(JSON.stringify(d.value)),
+      list = data.rows[g.value];
+    if (action === "name") {
+      data.name = row.value[0].trim();
+      if (!data.name) return toast("이름을 입력해 주세요.");
+    } else if (action === "edit") {
+      let r = row.value
+        .slice(0, labels.value.length)
+        .map((x) => String(x).trim());
+      if (r.includes("")) return toast("내용을 모두 입력해 주세요.");
+      if (g.value >= 4 && r[2] > r[3])
+        return toast("교육 또는 경험 기간을 확인해 주세요.");
+      if (!g.value && !high.value) {
+        for (let j = 2; j <= 5; j++) r[j] = Number(r[j]).toFixed(j < 4 ? 2 : 1);
+        if (+r[5] > +r[4]) return toast("전공 이수학점을 확인해 주세요.");
+        r.push(row.value[7], row.value[8]);
+      }
+      if (index.value < 0) list.push(r);
+      else list[index.value] = r;
+    } else if (action === "delete") list.splice(index.value, 1);
+    else if (action === "draft") {
+      const answers = await request("draft", data);
+      data.questions.forEach((q, i) => (q.answer = answers[i]));
+    }
+    store.data = await request("profile", data);
+    modal.value = "";
+    toast(action === "delete" ? "삭제했습니다." : "저장했습니다.");
+  } catch {
+    toast("저장 실패. 서버 연결을 확인해 주세요.");
+  } finally {
+    busy.value = false;
+  }
+}
+function format(r, k) {
+  return !g.value && k === 6 ? (r[k] === "Y" ? "편입" : "일반") : r[k];
+}
+const lines = computed(() => {
+  const result = [
+    [
+      "title",
+      d.value.name + "님의 " + (page.value === "/" ? "이력서" : "포트폴리오"),
+    ],
+  ];
+  for (const n of page.value === "/"
+    ? [0, 1, 2, 3, 4, 5]
+    : [5, 4, 1, 2, 3, 0]) {
+    const list = d.value.rows[n];
+    if (!list.length) continue;
+    result.push(["section", groups[n]]);
+    for (const r of list) {
+      result.push([
+        "bold",
+        r[0] + (!n ? (r.length === 1 ? " · 고등학교" : " · 대학교") : ""),
+      ]);
+      if (r.length > 1)
+        fields[n]
+          .slice(1)
+          .forEach((f, i) =>
+            result.push([
+              "text",
+              f +
+                "   " +
+                r[i + 1] +
+                (!n && [1, 2].includes(i) ? " / " + r[i + 6] : ""),
+            ]),
+          );
+    }
+  }
+  return result;
+});
+async function exportPdf() {
+  busy.value = true;
+  try {
+    await download(lines.value);
+  } catch {
+    toast("PDF 생성에 실패했습니다.");
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+<template>
+  <header>
+    <div class="wrap bar">
+      <RouterLink class="brand" to="/"><Bird />알잘닭</RouterLink>
+      <nav v-if="store.logged">
+        <RouterLink v-for="(path, i) in nav" :to="path"
+          ><component :is="[UserRound, FilePenLine, FolderOpen][i]" />{{
+            titles[i]
+          }}</RouterLink
+        >
+      </nav>
+      <div class="account" v-if="store.logged && d">
+        <button @click="menu = !menu">
+          <span class="avatar">{{ d.name[0] }}</span
+          >{{ d.name }} 님<ChevronDown />
+        </button>
+        <div class="pop" v-if="menu">
+          <button
+            @click="
+              row = [d.name];
+              modal = 'name';
+              menu = false;
+            "
+          >
+            이름 변경</button
+          ><button @click="login(false)">로그아웃</button>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main class="wrap" v-if="page === '/login'">
+    <h1>알잘닭</h1>
+    <button class="primary" @click="login(true)">체험 계정으로 시작하기</button>
+  </main>
+  <main class="wrap" v-else-if="d">
+    <div class="heading">
+      <div>
+        <h1>
+          {{ ["내 이력 관리", "자기소개서", "포트폴리오"][nav.indexOf(page)] }}
+        </h1>
+        <p>
+          {{
+            [
+              "나의 이력을 등록하고 한곳에서 관리해 보세요.",
+              "저장한 이력을 바탕으로 문항별 초안을 만들어 보세요.",
+              "경험을 추가하면 저장된 이력과 함께 포트폴리오에 반영됩니다.",
+            ][nav.indexOf(page)]
+          }}
+        </p>
+      </div>
+      <button class="outline" v-if="page === '/'" @click="modal = 'preview'">
+        <Eye />이력서 미리보기
+      </button>
+      <button
+        class="primary"
+        v-if="page === '/portfolio'"
+        :disabled="busy"
+        @click="exportPdf"
+      >
+        <Download />PDF 다운로드
+      </button>
+    </div>
+    <form
+      class="panel letter"
+      v-if="page === '/letter'"
+      @submit.prevent="save('draft')"
+    >
+      <p class="note">
+        <Sparkles />체험 모드에서는 질문과 저장된 이력으로 예시 문장을 만듭니다.
+        인재상 페이지 검색과 생성형 AI는 연결 전입니다.
+      </p>
+      <label
+        >기업 인재상 링크<input
+          required
+          type="url"
+          pattern="https?://.+"
+          placeholder="https://company.com/talent"
+          v-model="d.url"
+      /></label>
+      <article v-for="(item, i) in d.questions">
+        <div class="flex">
+          <h3>문항 {{ i + 1 }}</h3>
+          <button
+            type="button"
+            aria-label="문항 삭제"
+            v-if="d.questions.length > 1"
+            @click="d.questions.splice(i, 1)"
+          >
+            <Trash2 />
+          </button>
+        </div>
+        <label
+          >질문<textarea
+            required
+            v-model="item.q"
+            placeholder="지원 동기를 작성해 주세요."
+          ></textarea>
+        </label>
+        <label
+          >제한 분량 (자)<input
+            required
+            type="number"
+            min="1"
+            max="10000"
+            v-model="item.limit"
+        /></label>
+        <label
+          >답변 · {{ item.answer.length }} / {{ item.limit }}자<textarea
+            rows="6"
+            :maxlength="item.limit"
+            v-model="item.answer"
+          ></textarea>
+        </label>
+      </article>
+      <div class="actions">
+        <button
+          type="button"
+          class="outline"
+          @click="d.questions.push({ q: '', limit: 500, answer: '' })"
+        >
+          <Plus />문항 추가</button
+        ><button
+          type="button"
+          class="outline"
+          :disabled="busy || d.questions.some((q) => q.answer.length > q.limit)"
+          @click="save('letter')"
+        >
+          저장</button
+        ><button class="primary" :disabled="busy">
+          <Sparkles />{{
+            d.questions.some((q) => q.answer) ? "초안 다시 쓰기" : "초안 생성"
+          }}
+        </button>
+      </div>
+    </form>
+    <div v-else class="grid" :class="{ portfolio: g === 5 }">
+      <aside v-if="g !== 5">
+        <div class="progress">
+          <strong>이력 완성도</strong><b>{{ progress }}<small>%</small></b
+          ><Bird study />
+          <div class="track">
+            <div :style="{ width: progress + '%' }"></div>
+          </div>
+        </div>
+        <div class="panel tabs">
+          <button
+            v-for="(name, i) in groups.slice(0, 5)"
+            :class="{ active: tab === i }"
+            @click="tab = i"
+          >
+            <component :is="icons[i]" />{{ name
+            }}<span>{{ d.rows[i].length }}</span>
+          </button>
+        </div>
+      </aside>
+      <section class="panel">
+        <div class="flex">
+          <h2>
+            <component :is="icons[g]" />{{ groups[g]
+            }}<small>{{ d.rows[g].length }}</small>
+          </h2>
+          <button class="primary" @click="edit()">
+            <Plus />{{ groups[g] }} 추가
+          </button>
+        </div>
+        <article v-for="(r, i) in d.rows[g]">
+          <div class="flex">
+            <div class="identity">
+              <div class="tile" :class="{ green: r.length === 1 }">
+                <component
+                  :is="g ? icons[g] : r.length === 1 ? School : Landmark"
+                />
+              </div>
+              <div>
+                <span
+                  class="badge"
+                  :class="{ green: r.length === 1 }"
+                  v-if="!g"
+                  >{{ r.length === 1 ? "고등학교" : "대학교" }}</span
+                >
+                <h3>{{ r[0] }}</h3>
+              </div>
+            </div>
+            <div class="tools">
+              <button aria-label="수정" title="수정" @click="edit(i)">
+                <Pencil /></button
+              ><button
+                aria-label="삭제"
+                title="삭제"
+                @click="
+                  index = i;
+                  modal = 'delete';
+                "
+              >
+                <Trash2 />
+              </button>
+            </div>
+          </div>
+          <dl v-if="r.length > 1">
+            <div
+              v-for="(f, k) in fields[g].slice(1)"
+              :class="{ wide: f.includes('내용') || f.includes('성과') }"
+            >
+              <dt>{{ f }}</dt>
+              <dd>
+                {{ format(r, k + 1)
+                }}<small v-if="!g && [1, 2].includes(k)">
+                  / {{ r[k + 6] }}</small
+                >
+              </dd>
+            </div>
+          </dl>
+        </article>
+        <div class="empty" v-if="!d.rows[g].length">
+          <component :is="icons[g]" />
+          <p>등록된 {{ groups[g] }} 내역이 없습니다.</p>
+        </div>
+        <p class="note" v-if="g !== 5">
+          <Lightbulb />등록한 이력은 자기소개서와 포트폴리오 작성에 활용됩니다.
+        </p>
+      </section>
+      <section class="panel" v-if="g === 5">
+        <h2>미리보기</h2>
+        <div v-for="[type, line] in lines" :class="type">{{ line }}</div>
+      </section>
+    </div>
+    <div class="overlay" v-if="modal" @click.self="modal = ''">
+      <form
+        class="panel dialog"
+        @submit.prevent="modal === 'preview' ? exportPdf() : save(modal)"
+      >
+        <div class="flex">
+          <h2>
+            {{
+              modal === "name"
+                ? "이름 변경"
+                : modal === "preview"
+                  ? "이력서 미리보기"
+                  : groups[g] +
+                    " " +
+                    (modal === "delete" ? "삭제" : index < 0 ? "추가" : "수정")
+            }}
+          </h2>
+          <button type="button" aria-label="닫기" @click="modal = ''">
+            <X />
+          </button>
+        </div>
+        <label v-if="modal === 'name'"
+          >이름<input required maxlength="20" v-model="row[0]" /></label
+        ><template v-else-if="modal === 'edit'">
+          <label v-if="!g"
+            >학교 구분<select v-model="high">
+              <option :value="false">대학교</option>
+              <option :value="true">고등학교</option>
+            </select></label
+          >
+          <div class="inputs">
+            <label
+              v-for="(f, k) in labels"
+              :class="{ wide: f.includes('내용') || f.includes('성과') }"
+              >{{ f }}
+              <select v-if="!g && k === 6" v-model="row[k]">
+                <option value="N">N (일반)</option>
+                <option value="Y">Y (편입)</option>
+              </select>
+              <div class="pair" v-else-if="!g && k >= 2">
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  :step="k < 4 ? 0.01 : 0.1"
+                  :max="k < 4 ? row[k + 5] : undefined"
+                  v-model="row[k]"
+                /><select
+                  v-if="k < 4"
+                  v-model="row[k + 5]"
+                  :aria-label="f + ' 만점'"
+                >
+                  <option v-for="v in ['4.0', '4.3', '4.5']" :value="v">
+                    {{ v }} 만점
+                  </option>
+                </select>
+              </div>
+              <textarea
+                v-else-if="k === 4"
+                required
+                rows="5"
+                v-model="row[k]"
+              ></textarea>
+              <input
+                v-else
+                required
+                :type="/일자$|일$/.test(f) ? 'date' : 'text'"
+                v-model="row[k]"
+              />
+            </label></div
+        ></template>
+        <p v-else-if="modal === 'delete'">
+          {{ d.rows[g][index][0] }} 내역을 삭제할까요?
+        </p>
+        <template v-else
+          ><div v-for="[type, line] in lines" :class="type">
+            {{ line }}
+          </div></template
+        >
+        <div class="actions">
+          <button type="button" class="outline" @click="modal = ''">취소</button
+          ><button class="primary" :disabled="busy">
+            {{
+              modal === "delete"
+                ? "삭제"
+                : modal === "preview"
+                  ? "PDF 다운로드"
+                  : "저장"
+            }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </main>
+  <p v-else>이력을 불러오는 중입니다.</p>
+  <div class="toast" role="status" v-if="msg">{{ msg }}</div>
+</template>
