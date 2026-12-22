@@ -1,10 +1,10 @@
-import { defineConfig, loadEnv } from "vite";
+﻿import { defineConfig, loadEnv } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { draft, DraftError } from "./draft.server.js";
 
 function api(server) {
-  const env = loadEnv(server.config.mode, server.config.envDir, "LLM_");
+  const env = loadEnv(server.config.mode, server.config.envDir, "GMS_KEY");
   server.middlewares.use("/api", async (req, res) => {
     res.setHeader("Content-Type", "application/json");
     const send = (value) => res.end(JSON.stringify(value));

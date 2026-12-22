@@ -25,6 +25,9 @@ export const fields = [
 ];
 export const seed = {
   name: "김싸피",
+  company: "",
+  jobTitle: "",
+  jobDescription: "",
   url: "",
   questions: [{ q: "", limit: 500, answer: "" }],
   rows: [

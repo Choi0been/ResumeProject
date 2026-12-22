@@ -1,24 +1,32 @@
 ﻿import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+
 import { createServer as vite } from "vite";
 const calls = [];
-const mock = createServer(async (req, res) => {
-  let body = "";
-  req.setEncoding("utf8");
-  for await (const chunk of req) body += chunk;
-  const context = JSON.parse(JSON.parse(body).messages[1].content);
+process.env.GMS_KEY = "test-only";
+const originalFetch = globalThis.fetch;
+globalThis.fetch = async (url, options) => {
+  assert.equal(url, "https://gms.ssafy.io/gmsapi/api.openai.com/v1/responses");
+  assert.equal(options.method, "POST");
+  assert.equal(options.headers.Authorization, "Bearer test-only");
+  const body = JSON.parse(options.body);
+  assert.equal(body.model, "gpt-6-astra");
+  assert.ok(body.instructions);
+  const context = JSON.parse(body.input);
   calls.push(context);
-  const content = context.수정요청
-    ? "피드백 반영 결과"
-    : context.질문 + " 초안";
-  res.end(JSON.stringify({ choices: [{ message: { content } }] }));
-});
-await new Promise((resolve) => mock.listen(0, "127.0.0.1", resolve));
-process.env.LLM_ENDPOINT =
-  "http://127.0.0.1:" + mock.address().port + "/chat/completions";
-process.env.LLM_MODEL = "mock";
-process.env.LLM_API_KEY = "test-only";
+  const text = context.수정요청 ? "피드백 반영 결과" : context.질문 + " 초안";
+  return Response.json({
+    status: "completed",
+    output: [
+      { type: "reasoning" },
+      {
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text }],
+      },
+    ],
+  });
+};
 const server = await vite({
   server: { host: "127.0.0.1", port: 5199, open: false },
 });
@@ -40,7 +48,21 @@ try {
   await click("자기소개서");
   const link = p.getByLabel("기업 인재상 링크 (선택)");
   assert.equal(await link.inputValue(), "");
-  await p.locator("textarea").first().fill("지원 동기");
+  await p.getByLabel("질문").first().fill("지원 동기");
+  const posting = {
+    기업명: "테스트기업",
+    직무명: "웹 개발자",
+    직무내용: "웹 UI 구현",
+  };
+  for (const [label, value] of Object.entries(posting)) {
+    await click("초안 생성");
+    const field = p.getByLabel(label === "직무내용" ? "직무 내용" : label, {
+      exact: true,
+    });
+    assert.ok(await field.evaluate((el) => el.validity.valueMissing));
+    await field.fill(value);
+  }
+  assert.equal(calls.length, 0);
   await click("문항 추가");
   await p.getByLabel("질문").last().fill("정보처리기사 취득 경험");
   const answer = p.getByLabel(/^답변/);
@@ -63,12 +85,50 @@ try {
   await click("수정 요청");
   await p.locator(".feedback p").last().waitFor();
   assert.equal(calls.length, 3);
+  for (const context of calls)
+    for (const [key, value] of Object.entries(posting))
+      assert.equal(context[key], value);
   assert.equal(calls[2].현재답변, "직접 수정");
   assert.equal(calls[2].수정요청, "협업 강조");
   assert.equal(calls[2].기업도메인, "example.org");
   await p.reload();
+  assert.equal(await p.getByLabel("직무 내용").inputValue(), posting.직무내용);
   assert.equal(await answer.first().inputValue(), "피드백 반영 결과");
   assert.equal(await answer.last().inputValue(), "정보처리기사 취득 경험 초안");
+  await answer.first().fill("기존 답변을 길게 직접 수정했습니다. ".repeat(5));
+  await p.getByLabel("제한 분량 (자)").first().fill("50");
+  await p.getByLabel("기업명", { exact: true }).fill("새 기업");
+  await p.getByLabel("질문").first().fill("협업 경험");
+  await p.getByLabel("질문").last().fill("직무 역량");
+  await p.route(
+    "**/api/profile",
+    (route) =>
+      route.fulfill({
+        status: 500,
+        json: { error: "저장 실패" },
+      }),
+    { times: 1 },
+  );
+  await click("초안 다시 쓰기");
+  await p.getByRole("alert").waitFor();
+  assert.match(await answer.first().inputValue(), /기존 답변/);
+  assert.equal(await p.locator(".feedback p").count(), 2);
+  assert.equal(calls.length, 5);
+  await click("초안 다시 쓰기");
+  await p.waitForFunction(
+    () =>
+      document.querySelector('textarea[rows="6"]')?.value === "협업 경험 초안",
+  );
+  assert.equal(calls.length, 7);
+  assert.equal(calls[3].제한글자수, 50);
+  for (const context of calls.slice(3)) {
+    assert.equal(context.기업명, "새 기업");
+    assert.equal(context.현재답변, undefined);
+    assert.equal(context.이전피드백, undefined);
+    assert.equal(context.수정요청, undefined);
+  }
+  assert.equal(await answer.last().inputValue(), "직무 역량 초안");
+  assert.equal(await p.locator(".feedback p").count(), 0);
   await click("포트폴리오");
   const dl = p.waitForEvent("download");
   await click("PDF 다운로드");
@@ -79,5 +139,5 @@ try {
 } finally {
   await b.close();
   await server.close();
-  mock.close();
+  globalThis.fetch = originalFetch;
 }

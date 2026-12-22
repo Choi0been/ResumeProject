@@ -92,11 +92,13 @@ function edit(i = -1) {
   modal.value = "edit";
 }
 const feedback = ref([]),
+  revisionIndex = ref(null),
   letterError = ref(""),
   pending = ref("");
 async function save(action, target) {
   if (busy.value) return;
   letterError.value = "";
+  revisionIndex.value = action === "revise" ? target : null;
   pending.value =
     action === "draft"
       ? "초안 작성 중…"
@@ -130,7 +132,17 @@ async function save(action, target) {
       const item = data.questions[target];
       const message = feedback.value[target]?.trim();
       const selected = revise ? [item] : data.questions;
+      const { company, jobTitle, jobDescription } = data;
+      if (
+        ![company, jobTitle, jobDescription].every((value) => value?.trim())
+      ) {
+        letterError.value = "기업명, 직무명, 직무 내용을 모두 입력해 주세요.";
+        return;
+      }
       const answers = await request("draft", {
+        company,
+        jobTitle,
+        jobDescription,
         rows: data.rows,
         url: data.url,
         questions: selected.map(({ q, limit }) => ({ q, limit })),
@@ -156,7 +168,13 @@ async function save(action, target) {
     if (action === "revise") feedback.value[target] = "";
     if (action === "draft") feedback.value = [];
     modal.value = "";
-    toast(action === "delete" ? "삭제했습니다." : "저장했습니다.");
+    toast(
+      action === "draft"
+        ? "새 초안을 작성했습니다."
+        : action === "delete"
+          ? "삭제했습니다."
+          : "저장했습니다.",
+    );
   } catch (error) {
     if (pending.value) letterError.value = error.message;
     else toast("저장 실패. 서버 연결을 확인해 주세요.");
@@ -277,16 +295,40 @@ async function exportPdf() {
         <Download />PDF 다운로드
       </button>
     </div>
+    <!-- 이전 답변의 글자 수 검사가 새 초안 생성을 차단하지 않도록 분리합니다. -->
+    <form v-if="page === '/letter'" id="answer-editor" @submit.prevent></form>
     <form
       class="panel letter"
       v-if="page === '/letter'"
       @submit.prevent="save('draft')"
     >
       <p class="note">
-        <Sparkles />문항별로 관련 이력을 찾아 AI에 전달합니다. 수정할 때는 현재
-        답변과 피드백도 함께 보냅니다.
+        <Sparkles />채용 공고 정보와 문항별 관련 이력을 AI에 전달합니다. 수정할
+        때는 현재 답변과 피드백도 함께 보냅니다.
       </p>
       <fieldset :disabled="busy">
+        <div class="inputs">
+          <label
+            >기업명<input
+              required
+              v-model.trim="d.company"
+              placeholder="지원하는 기업명"
+          /></label>
+          <label
+            >직무명<input
+              required
+              v-model.trim="d.jobTitle"
+              placeholder="예) 프론트엔드 개발자"
+          /></label>
+        </div>
+        <label
+          >직무 내용<textarea
+            required
+            rows="5"
+            v-model.trim="d.jobDescription"
+            placeholder="공고에 기재된 주요 업무, 자격 요건, 우대 사항 등을 입력해 주세요."
+          ></textarea>
+        </label>
         <label
           >기업 인재상 링크 (선택)<input
             type="url"
@@ -326,6 +368,7 @@ async function exportPdf() {
           /></label>
           <label v-if="item.generated || item.answer"
             >답변 · {{ item.answer.length }} / {{ item.limit }}자<textarea
+              form="answer-editor"
               rows="6"
               :maxlength="item.limit"
               v-model="item.answer"
@@ -353,9 +396,14 @@ async function exportPdf() {
                 :disabled="!feedback[i]?.trim()"
                 @click="save('revise', i)"
               >
-                <Send />수정 요청
+                <Send />{{
+                  pending && revisionIndex === i ? "수정 중…" : "수정 요청"
+                }}
               </button>
             </div>
+            <p v-if="letterError && revisionIndex === i" role="alert">
+              {{ letterError }}
+            </p>
           </section>
         </article>
         <div class="actions">
@@ -374,7 +422,7 @@ async function exportPdf() {
             @click="save('letter')"
           >
             저장</button
-          ><button class="primary" :disabled="busy">
+          ><button type="submit" class="primary" :disabled="busy">
             <Sparkles />{{
               pending ||
               (d.questions.some((q) => q.generated || q.answer)
@@ -384,7 +432,9 @@ async function exportPdf() {
           </button>
         </div>
       </fieldset>
-      <p v-if="letterError" role="alert">{{ letterError }}</p>
+      <p v-if="letterError && revisionIndex === null" role="alert">
+        {{ letterError }}
+      </p>
     </form>
     <div v-else class="grid" :class="{ portfolio: g === 5 }">
       <aside v-if="g !== 5">
