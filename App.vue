@@ -115,8 +115,14 @@ async function save(action) {
       else list[index.value] = r;
     } else if (action === "delete") list.splice(index.value, 1);
     else if (action === "draft") {
-      const answers = await request("draft", data);
-      data.questions.forEach((q, i) => (q.answer = answers[i]));
+      const answers = await request("draft", {
+        rows: data.rows,
+        url: data.url,
+        questions: data.questions.map(({ q, limit }) => ({ q, limit })),
+      });
+      data.questions.forEach((q, i) =>
+        Object.assign(q, { answer: answers[i], generated: true }),
+      );
     }
     store.data = await request("profile", data);
     modal.value = "";
@@ -188,8 +194,10 @@ async function exportPdf() {
       </nav>
       <div class="account" v-if="store.logged && d">
         <button @click="menu = !menu">
-          <span class="avatar">{{ d.name[0] }}</span
-          >{{ d.name }} 님<ChevronDown />
+          <span class="avatar">{{ d.name[0] }}</span>{{
+            d.name
+          }}
+          님<ChevronDown />
         </button>
         <div class="pop" v-if="menu">
           <button
@@ -281,11 +289,12 @@ async function exportPdf() {
             max="10000"
             v-model="item.limit"
         /></label>
-        <label
+        <label v-if="item.generated || item.answer"
           >답변 · {{ item.answer.length }} / {{ item.limit }}자<textarea
             rows="6"
             :maxlength="item.limit"
             v-model="item.answer"
+            @input="item.generated = true"
           ></textarea>
         </label>
       </article>
@@ -305,7 +314,9 @@ async function exportPdf() {
           저장</button
         ><button class="primary" :disabled="busy">
           <Sparkles />{{
-            d.questions.some((q) => q.answer) ? "초안 다시 쓰기" : "초안 생성"
+            d.questions.some((q) => q.generated || q.answer)
+              ? "초안 다시 쓰기"
+              : "초안 생성"
           }}
         </button>
       </div>
