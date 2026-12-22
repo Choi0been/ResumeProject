@@ -6,7 +6,11 @@ export async function request(path, data) {
     headers: { "Content-Type": "application/json", "X-Demo": key },
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw Error();
+  if (!res.ok)
+    throw Error(
+      (await res.json().catch(() => null))?.error ||
+        "저장 실패. 서버 연결을 확인해 주세요.",
+    );
   return res.json();
 }
 export const useProfile = defineStore("profile", {

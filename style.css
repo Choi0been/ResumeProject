@@ -597,3 +597,56 @@ dl {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.letter fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.feedback {
+  margin-top: 20px;
+  background: #f4f7ff;
+  border-radius: 12px;
+  padding: 16px;
+}
+.feedback strong,
+.compose {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #285bd0;
+}
+.compose {
+  margin-top: 12px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.compose textarea {
+  flex: 1 1 250px;
+  margin: 0;
+  resize: vertical;
+}
+.feedback p {
+  background: white;
+  border-radius: 12px;
+  padding: 10px 14px;
+  color: #344561;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  width: fit-content;
+  max-width: 95%;
+}
+.feedback .mine {
+  margin-left: auto;
+  background: #dce8ff;
+  color: #1e479d;
+}
+.letter [role="alert"] {
+  color: #b52c35;
+  overflow-wrap: anywhere;
+}
+.letter fieldset:disabled {
+  opacity: 0.75;
+}

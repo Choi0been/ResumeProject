@@ -19,6 +19,7 @@ import {
   Download,
   Lightbulb,
   Sparkles,
+  Send,
   UserRound,
   FilePenLine,
   FolderOpen,
@@ -90,8 +91,18 @@ function edit(i = -1) {
   }
   modal.value = "edit";
 }
-async function save(action) {
+const feedback = ref([]),
+  letterError = ref(""),
+  pending = ref("");
+async function save(action, target) {
   if (busy.value) return;
+  letterError.value = "";
+  pending.value =
+    action === "draft"
+      ? "초안 작성 중…"
+      : action === "revise"
+        ? "문항 " + (target + 1) + " 수정 중…"
+        : "";
   busy.value = true;
   try {
     const data = JSON.parse(JSON.stringify(d.value)),
@@ -114,22 +125,43 @@ async function save(action) {
       if (index.value < 0) list.push(r);
       else list[index.value] = r;
     } else if (action === "delete") list.splice(index.value, 1);
-    else if (action === "draft") {
+    else if (action === "draft" || action === "revise") {
+      const revise = action === "revise";
+      const item = data.questions[target];
+      const message = feedback.value[target]?.trim();
+      const selected = revise ? [item] : data.questions;
       const answers = await request("draft", {
         rows: data.rows,
         url: data.url,
-        questions: data.questions.map(({ q, limit }) => ({ q, limit })),
+        questions: selected.map(({ q, limit }) => ({ q, limit })),
+        revision: revise
+          ? {
+              answer: item.answer,
+              feedback: message,
+              history: (item.chat || []).map((turn) => turn.feedback).slice(-6),
+            }
+          : undefined,
       });
-      data.questions.forEach((q, i) =>
-        Object.assign(q, { answer: answers[i], generated: true }),
+      selected.forEach((q, i) =>
+        Object.assign(q, {
+          answer: answers[i],
+          generated: true,
+          chat: revise
+            ? [...(q.chat || []), { feedback: message, answer: answers[i] }]
+            : [],
+        }),
       );
     }
     store.data = await request("profile", data);
+    if (action === "revise") feedback.value[target] = "";
+    if (action === "draft") feedback.value = [];
     modal.value = "";
     toast(action === "delete" ? "삭제했습니다." : "저장했습니다.");
-  } catch {
-    toast("저장 실패. 서버 연결을 확인해 주세요.");
+  } catch (error) {
+    if (pending.value) letterError.value = error.message;
+    else toast("저장 실패. 서버 연결을 확인해 주세요.");
   } finally {
+    pending.value = "";
     busy.value = false;
   }
 }
@@ -251,75 +283,108 @@ async function exportPdf() {
       @submit.prevent="save('draft')"
     >
       <p class="note">
-        <Sparkles />체험 모드에서는 질문과 저장된 이력으로 예시 문장을 만듭니다.
-        인재상 페이지 검색과 생성형 AI는 연결 전입니다.
+        <Sparkles />문항별로 관련 이력을 찾아 AI에 전달합니다. 수정할 때는 현재
+        답변과 피드백도 함께 보냅니다.
       </p>
-      <label
-        >기업 인재상 링크<input
-          required
-          type="url"
-          pattern="https?://.+"
-          placeholder="https://company.com/talent"
-          v-model="d.url"
-      /></label>
-      <article v-for="(item, i) in d.questions">
-        <div class="flex">
-          <h3>문항 {{ i + 1 }}</h3>
+      <fieldset :disabled="busy">
+        <label
+          >기업 인재상 링크 (선택)<input
+            type="url"
+            pattern="https?://.+"
+            placeholder="https://company.com/talent"
+            v-model="d.url"
+        /></label>
+        <article v-for="(item, i) in d.questions">
+          <div class="flex">
+            <h3>문항 {{ i + 1 }}</h3>
+            <button
+              type="button"
+              aria-label="문항 삭제"
+              v-if="d.questions.length > 1"
+              @click="
+                d.questions.splice(i, 1);
+                feedback.splice(i, 1);
+              "
+            >
+              <Trash2 />
+            </button>
+          </div>
+          <label
+            >질문<textarea
+              required
+              v-model="item.q"
+              placeholder="지원 동기를 작성해 주세요."
+            ></textarea>
+          </label>
+          <label
+            >제한 분량 (자)<input
+              required
+              type="number"
+              min="1"
+              max="10000"
+              v-model="item.limit"
+          /></label>
+          <label v-if="item.generated || item.answer"
+            >답변 · {{ item.answer.length }} / {{ item.limit }}자<textarea
+              rows="6"
+              :maxlength="item.limit"
+              v-model="item.answer"
+              @input="item.generated = true"
+            ></textarea>
+          </label>
+          <section class="feedback" v-if="item.generated || item.answer">
+            <strong><Sparkles />AI와 답변 다듬기</strong>
+            <div role="log" :aria-label="'문항 ' + (i + 1) + ' 수정 대화'">
+              <template v-for="(turn, j) in item.chat" :key="j">
+                <p class="mine">{{ turn.feedback }}</p>
+                <p>{{ turn.answer }}</p>
+              </template>
+            </div>
+            <div class="compose">
+              <textarea
+                rows="2"
+                :aria-label="'문항 ' + (i + 1) + ' 피드백'"
+                placeholder="예) 팀에서 제가 맡은 역할을 더 강조해 주세요."
+                v-model="feedback[i]"
+              ></textarea>
+              <button
+                type="button"
+                class="primary"
+                :disabled="!feedback[i]?.trim()"
+                @click="save('revise', i)"
+              >
+                <Send />수정 요청
+              </button>
+            </div>
+          </section>
+        </article>
+        <div class="actions">
           <button
             type="button"
-            aria-label="문항 삭제"
-            v-if="d.questions.length > 1"
-            @click="d.questions.splice(i, 1)"
+            class="outline"
+            @click="d.questions.push({ q: '', limit: 500, answer: '' })"
           >
-            <Trash2 />
+            <Plus />문항 추가</button
+          ><button
+            type="button"
+            class="outline"
+            :disabled="
+              busy || d.questions.some((q) => q.answer.length > q.limit)
+            "
+            @click="save('letter')"
+          >
+            저장</button
+          ><button class="primary" :disabled="busy">
+            <Sparkles />{{
+              pending ||
+              (d.questions.some((q) => q.generated || q.answer)
+                ? "초안 다시 쓰기"
+                : "초안 생성")
+            }}
           </button>
         </div>
-        <label
-          >질문<textarea
-            required
-            v-model="item.q"
-            placeholder="지원 동기를 작성해 주세요."
-          ></textarea>
-        </label>
-        <label
-          >제한 분량 (자)<input
-            required
-            type="number"
-            min="1"
-            max="10000"
-            v-model="item.limit"
-        /></label>
-        <label v-if="item.generated || item.answer"
-          >답변 · {{ item.answer.length }} / {{ item.limit }}자<textarea
-            rows="6"
-            :maxlength="item.limit"
-            v-model="item.answer"
-            @input="item.generated = true"
-          ></textarea>
-        </label>
-      </article>
-      <div class="actions">
-        <button
-          type="button"
-          class="outline"
-          @click="d.questions.push({ q: '', limit: 500, answer: '' })"
-        >
-          <Plus />문항 추가</button
-        ><button
-          type="button"
-          class="outline"
-          :disabled="busy || d.questions.some((q) => q.answer.length > q.limit)"
-          @click="save('letter')"
-        >
-          저장</button
-        ><button class="primary" :disabled="busy">
-          <Sparkles />{{
-            d.questions.some((q) => q.generated || q.answer)
-              ? "초안 다시 쓰기"
-              : "초안 생성"
-          }}
-        </button>
-      </div>
+      </fieldset>
+      <p v-if="letterError" role="alert">{{ letterError }}</p>
     </form>
     <div v-else class="grid" :class="{ portfolio: g === 5 }">
       <aside v-if="g !== 5">
