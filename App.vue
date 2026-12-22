@@ -26,7 +26,7 @@ import {
 } from "lucide-vue-next";
 import Bird from "./Bird.vue";
 import { useProfile, request } from "./store";
-import { groups, fields, seed } from "./model";
+import { groups, fields } from "./model";
 import { download } from "./pdf";
 const store = useProfile(),
   route = useRoute(),
@@ -64,13 +64,7 @@ function toast(t) {
   clearTimeout(timer);
   timer = setTimeout(() => (msg.value = ""), 3200);
 }
-onMounted(async () => {
-  try {
-    store.data = (await request("profile")) || structuredClone(seed);
-  } catch {
-    toast("서버 연결 실패");
-  }
-});
+onMounted(() => store.loadProfile());
 function login(value) {
   store.logged = value;
   localStorage.logout = value ? "0" : "1";
@@ -164,7 +158,7 @@ async function save(action, target) {
         }),
       );
     }
-    store.data = await request("profile", data);
+    await store.saveProfile(data);
     if (action === "revise") feedback.value[target] = "";
     if (action === "draft") feedback.value = [];
     modal.value = "";
@@ -177,7 +171,12 @@ async function save(action, target) {
     );
   } catch (error) {
     if (pending.value) letterError.value = error.message;
-    else toast("저장 실패. 서버 연결을 확인해 주세요.");
+    else
+      toast(
+        store.browserOnly
+          ? "브라우저 저장 공간과 권한을 확인해 주세요."
+          : "저장 실패. 서버 연결을 확인해 주세요.",
+      );
   } finally {
     pending.value = "";
     busy.value = false;
@@ -281,6 +280,10 @@ async function exportPdf() {
               "경험을 추가하면 저장된 이력과 함께 포트폴리오에 반영됩니다.",
             ][nav.indexOf(page)]
           }}
+        </p>
+        <p class="note" v-if="store.browserOnly">
+          이력은 이 브라우저에만 저장됩니다. 사이트 데이터를 삭제하면 이력도
+          사라집니다.
         </p>
       </div>
       <button class="outline" v-if="page === '/'" @click="modal = 'preview'">
@@ -516,7 +519,10 @@ async function exportPdf() {
         </article>
         <div class="empty" v-if="!d.rows[g].length">
           <component :is="icons[g]" />
-          <p>등록된 {{ groups[g] }} 내역이 없습니다.</p>
+          <p>
+            ‘{{ groups[g] }} 추가’를 눌러 첫 {{ groups[g] }} 내역을 등록해
+            주세요.
+          </p>
         </div>
         <p class="note" v-if="g !== 5">
           <Lightbulb />등록한 이력은 자기소개서와 포트폴리오 작성에 활용됩니다.

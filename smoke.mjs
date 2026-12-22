@@ -38,11 +38,46 @@ try {
   p.on("pageerror", console.error);
   await p.goto(server.resolvedUrls.local[0]);
   const click = (t) => p.getByText(t, { exact: true }).first().click();
-  await click("서울대학교");
+  const offline = await b.newPage();
+  offline.setDefaultTimeout(5000);
+  await offline.route("**/api/profile", (route) =>
+    route.fulfill({ status: 404, body: "Not found" }),
+  );
+  await offline.goto(server.resolvedUrls.local[0]);
+  await offline.getByText("이력은 이 브라우저에만", { exact: false }).waitFor();
+  await offline.getByRole("button", { name: "학력 추가" }).click();
+  await offline.getByLabel("학교 구분").selectOption({ label: "고등학교" });
+  await offline.getByLabel("학교명").fill("테스트고등학교");
+  await offline.getByRole("button", { name: "저장" }).click();
+  await offline.getByText("테스트고등학교").waitFor();
+  await offline.reload();
+  await offline.getByText("테스트고등학교").waitFor();
+  await offline.close();
+  await p.locator(".empty").waitFor();
+  assert.equal(await p.locator("article").count(), 0);
+  await click("학력 추가");
+  await p.getByLabel("학교명").fill("첫대학교");
+  await p.getByLabel("전공명").fill("컴퓨터공학과");
+  for (const [i, value] of ["4.1", "4.2", "130", "70"].entries())
+    await p.locator('.inputs input[type="number"]').nth(i).fill(value);
+  await click("저장");
+  await click("첫대학교");
+  await p.locator(".tabs button").nth(2).click();
+  await click("자격증 추가");
+  for (const [i, value] of [
+    "정보처리기사",
+    "기사",
+    "한국산업인력공단",
+    "2025-06-13",
+  ].entries())
+    await p.locator(".inputs input").nth(i).fill(value);
+  await click("저장");
+  await click("정보처리기사");
+  await p.locator(".tabs button").first().click();
   await p.locator(".tools button").first().click();
   await p.locator(".inputs input").first().fill("테스트대학교");
   await click("저장");
-  await p.waitForSelector(".toast");
+  await click("테스트대학교");
   await p.reload();
   await click("테스트대학교");
   await click("자기소개서");
@@ -77,7 +112,7 @@ try {
   await answer.first().waitFor();
   assert.equal(await answer.count(), 2);
   assert.equal(calls[1].이력[0].자격증명, "정보처리기사");
-  assert.equal(calls[1].이력.length, 3);
+  assert.equal(calls[1].이력.length, 2);
   assert.equal(calls[0].기업도메인, undefined);
   await link.fill("https://example.org");
   await answer.first().fill("직접 수정");
