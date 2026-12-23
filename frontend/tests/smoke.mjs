@@ -69,6 +69,41 @@ try {
   await click("테스트대학교");
   await p.reload();
   await click("테스트대학교");
+  const workTab = p.locator(".tabs button").filter({ hasText: "근무 경력" });
+  await workTab.click();
+  await click("근무 경력 추가");
+  await p.getByLabel("근무처 명").fill("테스트기업");
+  const type = p.getByLabel("고용 유형");
+  assert.deepEqual(
+    await type.locator("option:not([disabled])").allTextContents(),
+    ["정규직", "계약직", "인턴", "아르바이트"],
+  );
+  await type.selectOption("정규직");
+  const current = p.getByRole("checkbox", { name: "근무 중" });
+  const end = p.getByLabel("종료일");
+  await p.getByLabel("시작일").fill("2024-04-01");
+  assert.ok(await end.evaluate((el) => el.validity.valueMissing));
+  await end.fill("2024-03-31");
+  assert.ok(await end.evaluate((el) => el.validity.rangeUnderflow));
+  await current.check();
+  assert.equal(await end.count(), 0);
+  await p.getByLabel("직급").fill("대리");
+  await p.getByLabel("근무 부서").fill("개발팀");
+  await p.getByLabel("직무", { exact: true }).fill("웹 개발");
+  await p
+    .getByLabel("근무 내용")
+    .fill("고객 서비스 개발\n" + "테스트 자동화 ".repeat(60));
+  await click("저장");
+  await click("테스트기업");
+  await p.reload();
+  await workTab.click();
+  await p.locator(".tools button").first().click();
+  assert.ok(await current.isChecked());
+  assert.equal(await end.count(), 0);
+  await current.uncheck();
+  await end.fill("2025-03-31");
+  await click("저장");
+  await p.getByText("2025-03-31", { exact: false }).first().waitFor();
   await click("자기소개서");
   const link = p.getByLabel("기업 인재상 링크 (선택)");
   assert.equal(await link.inputValue(), "");
@@ -216,6 +251,7 @@ try {
   await p.getByRole("button", { name: "로그인" }).click();
   await click("테스트대학교");
   await click("포트폴리오");
+  await p.getByText("테스트기업", { exact: true }).waitFor();
   const dl = p.waitForEvent("download");
   await click("PDF 다운로드");
   console.log((await dl).suggestedFilename());

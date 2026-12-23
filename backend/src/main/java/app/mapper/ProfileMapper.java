@@ -88,6 +88,25 @@ public interface ProfileMapper {
                     + "VALUES(#{id},#{pos},#{row[0]},#{row[1]},#{row[2]},#{row[3]},#{row[4]})")
     void insertExperience(long id, int pos, String[] row);
 
+    @Select("""
+            SELECT employer, employment_type, start_on,
+                   COALESCE(CAST(end_on AS CHAR), '근무 중') AS end_on,
+                   job_level, department, job_role, details
+            FROM employment WHERE member_id=#{id} ORDER BY position_no
+            """)
+    List<LinkedHashMap<String, Object>> employment(long id);
+
+    @Delete("DELETE FROM employment WHERE member_id=#{id}")
+    void clearEmployment(long id);
+
+    @Insert("""
+            INSERT INTO employment(member_id, position_no, employer, employment_type,
+                start_on, end_on, job_level, department, job_role, details)
+            VALUES(#{id}, #{pos}, #{row[0]}, #{row[1]}, #{row[2]}, #{row[3],jdbcType=DATE},
+                #{row[4]}, #{row[5]}, #{row[6]}, #{row[7]})
+            """)
+    void insertEmployment(long id, int pos, String[] row);
+
     record Posting(String company, String jobTitle, String jobDescription, String url) {}
 
     record Prompt(int position, String q, int size, String answer, boolean generated) {}

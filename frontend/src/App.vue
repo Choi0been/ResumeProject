@@ -8,6 +8,7 @@ import {
   Languages,
   BookOpen,
   BriefcaseBusiness,
+  Building2,
   Plus,
   Pencil,
   Trash2,
@@ -28,7 +29,14 @@ import {
 } from "lucide-vue-next";
 import Bird from "./Bird.vue";
 import { useProfile, request } from "./store";
-import { groups, fields, emptyLetter } from "./model";
+import {
+  groups,
+  fields,
+  emptyLetter,
+  historyTabs,
+  employmentTypes,
+  employmentIndex,
+} from "./model";
 import { download } from "./pdf";
 const store = useProfile(),
   route = useRoute(),
@@ -44,6 +52,7 @@ const nav = ["/", "/letter", "/portfolio"],
     Languages,
     BookOpen,
     BriefcaseBusiness,
+    Building2,
   ];
 const tab = ref(0),
   menu = ref(false),
@@ -54,11 +63,16 @@ const tab = ref(0),
   row = ref([]),
   high = ref(false);
 const g = computed(() => (page.value === "/portfolio" ? 5 : tab.value));
+const isEmployment = computed(() => g.value === employmentIndex);
+const working = ref(false);
 const labels = computed(() =>
   !g.value && high.value ? ["학교명"] : fields[g.value],
 );
-const progress = computed(
-  () => d.value.rows.slice(0, 5).filter((a) => a.length).length * 20,
+const progress = computed(() =>
+  Math.round(
+    (historyTabs.filter((i) => d.value.rows[i].length).length * 100) /
+      historyTabs.length,
+  ),
 );
 let timer;
 function toast(t) {
@@ -84,6 +98,8 @@ function edit(i = -1) {
     i < 0
       ? Array.from({ length: fields[g.value].length }, () => "")
       : [...d.value.rows[g.value][i]];
+  working.value = isEmployment.value && row.value[3] === "근무 중";
+  if (working.value) row.value[3] = "";
   high.value = row.value.length === 1;
   if (!g.value) {
     row.value[6] ||= "N";
@@ -132,9 +148,10 @@ async function save(action, target) {
       let r = row.value
         .slice(0, labels.value.length)
         .map((x) => String(x).trim());
+      if (isEmployment.value && working.value) r[3] = "근무 중";
       if (r.includes("")) return toast("내용을 모두 입력해 주세요.");
-      if (g.value >= 4 && r[2] > r[3])
-        return toast("교육 또는 경험 기간을 확인해 주세요.");
+      if (g.value >= 4 && !working.value && r[2] > r[3])
+        return toast("종료일은 시작일보다 빠를 수 없습니다.");
       if (!g.value && !high.value) {
         for (let j = 2; j <= 5; j++) r[j] = Number(r[j]).toFixed(j < 4 ? 2 : 1);
         if (+r[5] > +r[4]) return toast("전공 이수학점을 확인해 주세요.");
@@ -231,8 +248,8 @@ const lines = computed(() => {
     ],
   ];
   for (const n of page.value === "/"
-    ? [0, 1, 2, 3, 4, 5]
-    : [5, 4, 1, 2, 3, 0]) {
+    ? [0, employmentIndex, 1, 2, 3, 4, 5]
+    : [5, employmentIndex, 4, 1, 2, 3, 0]) {
     const list = d.value.rows[n];
     if (!list.length) continue;
     result.push(["section", groups[n]]);
@@ -516,11 +533,12 @@ async function exportPdf() {
         </div>
         <div class="panel tabs">
           <button
-            v-for="(name, i) in groups.slice(0, 5)"
+            v-for="i in historyTabs"
+            :key="i"
             :class="{ active: tab === i }"
             @click="tab = i"
           >
-            <component :is="icons[i]" />{{ name
+            <component :is="icons[i]" />{{ groups[i]
             }}<span>{{ d.rows[i].length }}</span>
           </button>
         </div>
@@ -629,7 +647,51 @@ async function exportPdf() {
               <option :value="true">고등학교</option>
             </select></label
           >
-          <div class="inputs">
+          <div v-if="isEmployment" class="inputs">
+            <label
+              >근무처 명<input required maxlength="255" v-model="row[0]"
+            /></label>
+            <label
+              >고용 유형<select required v-model="row[1]">
+                <option value="" disabled>고용 유형 선택</option>
+                <option
+                  v-for="type in employmentTypes"
+                  :key="type"
+                  :value="type"
+                >
+                  {{ type }}
+                </option>
+              </select></label
+            >
+            <div class="wide flex work-period">
+              <strong>근무 기간</strong>
+              <label><input type="checkbox" v-model="working" />근무 중</label>
+            </div>
+            <label :class="{ wide: working }"
+              >시작일<input required type="date" v-model="row[2]"
+            /></label>
+            <label v-if="!working"
+              >종료일<input required type="date" :min="row[2]" v-model="row[3]"
+            /></label>
+            <label
+              >직급<input required maxlength="255" v-model="row[4]"
+            /></label>
+            <label
+              >근무 부서<input required maxlength="255" v-model="row[5]"
+            /></label>
+            <label class="wide"
+              >직무<input required maxlength="255" v-model="row[6]"
+            /></label>
+            <label class="wide"
+              >근무 내용<textarea
+                required
+                rows="6"
+                v-model="row[7]"
+                placeholder="담당 업무와 수행한 프로젝트, 성과 등을 작성해 주세요."
+              ></textarea>
+            </label>
+          </div>
+          <div v-else class="inputs">
             <label
               v-for="(f, k) in labels"
               :class="{ wide: f.includes('내용') || f.includes('성과') }"

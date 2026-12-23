@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { emptyProfile } from "./model";
+import { emptyProfile, groups } from "./model";
 
 const api = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 const standalone = import.meta.env.PROD && !import.meta.env.VITE_API_BASE_URL;
@@ -90,6 +90,8 @@ export const useProfile = defineStore("profile", {
             JSON.parse(localStorage.getItem("aljaldak.profile." + key)) ??
             structuredClone(emptyProfile);
         } else this.data = await request("profile");
+        // 기존 브라우저 저장 데이터에는 근무 경력 배열이 없다.
+        while (this.data.rows.length < groups.length) this.data.rows.push([]);
       } catch (e) {
         this.loadError = e.message;
       }

@@ -12,7 +12,7 @@ public record Profile(
         @NotNull String jobDescription,
         @NotNull String url,
         @NotNull @Size(min = 1) List<@NotNull @Valid Question> questions,
-        @NotNull @Size(min = 6, max = 6)
+        @NotNull @Size(min = 6, max = 7)
                 List<@NotNull List<@NotNull List<@NotBlank String>>> rows) {
     public record Question(
             @NotNull String q,

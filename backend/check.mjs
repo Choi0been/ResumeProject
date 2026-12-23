@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
 const base = process.env.TEST_API || "http://127.0.0.1:8080/api";
@@ -37,6 +37,28 @@ p.rows = [
   [["영어", "시험", "2025-01-01", "IH"]],
   [["교육", "기관", "2026-01-02", "2026-01-03", "내용"]],
   [["경험", "역할", "2026-01-02", "2026-01-03", "성과"]],
+  [
+    [
+      "회사A",
+      "인턴",
+      "2024-01-02",
+      "2025-01-01",
+      "인턴",
+      "기획팀",
+      "기획",
+      "업무 내용",
+    ],
+    [
+      "회사B",
+      "정규직",
+      "2025-01-02",
+      "근무 중",
+      "사원",
+      "개발팀",
+      "개발",
+      "개발\n테스트",
+    ],
+  ],
 ];
 p.questions = [
   {
@@ -49,12 +71,26 @@ p.questions = [
 ];
 p.name = "변경이름";
 assert.deepEqual(await call("profile", token, p), p);
+assert.deepEqual(
+  await call("profile", token, { ...p, rows: p.rows.slice(0, 6) }),
+  p,
+);
+for (const [field, value] of [
+  [1, "기타"],
+  [3, "2023-01-01"],
+  [3, ""],
+]) {
+  const bad = structuredClone(p);
+  bad.rows[6][0][field] = value;
+  await call("profile", token, bad, 400);
+}
 const invalid = structuredClone(p);
 invalid.rows[0][1][2] = "5.00";
 await call("profile", token, invalid, 400);
 assert.deepEqual(await call("profile", token), p);
 const other = await call("auth/signup", null, b);
 assert.deepEqual((await call("profile", other.token)).rows, [
+  [],
   [],
   [],
   [],

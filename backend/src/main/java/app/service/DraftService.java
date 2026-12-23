@@ -14,14 +14,15 @@ import java.util.*;
 
 @Service
 public class DraftService {
-    private static final String[] GROUPS = {"대학교", "수상 경력", "자격증", "어학", "교육 이수", "경험"};
+    private static final String[] GROUPS = {"대학교", "수상 경력", "자격증", "어학", "교육 이수", "경험", "근무 경력"};
     private static final String[][] FIELDS = {
         {"학교명", "전공명", "총 학점", "전공 학점", "총 이수학점", "전공 이수학점", "편입 여부", "총 학점 만점", "전공 학점 만점"},
         {"수상명", "수상 등급", "수상 기관", "수상 일자"},
         {"자격증명", "자격증 등급", "수여 기관", "합격 일자"},
         {"언어명", "시험명", "시험 일자", "점수"},
         {"교육명", "교육기관", "시작일", "종료일", "교육 내용"},
-        {"경험명", "역할", "시작일", "종료일", "경험 및 성과"}
+        {"경험명", "역할", "시작일", "종료일", "경험 및 성과"},
+        {"근무처 명", "고용 유형", "시작일", "종료일", "직급", "근무 부서", "직무", "근무 내용"}
     };
     private final ProfileService profiles;
     private final GmsClient gms;
@@ -46,7 +47,7 @@ public class DraftService {
     List<Map<String, String>> retrieve(Profile profile, String query) {
         var docs = new ArrayList<Entry>();
         var frequency = new HashMap<String, Integer>();
-        for (int g = 0; g < GROUPS.length; g++) {
+        for (int g = 0; g < profile.rows().size(); g++) {
             for (var row : profile.rows().get(g)) {
                 Map<String, String> fields = new LinkedHashMap<>();
                 fields.put("항목", row.size() == 1 ? "고등학교" : GROUPS[g]);

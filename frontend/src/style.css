@@ -1,4 +1,4 @@
-﻿* {
+* {
   box-sizing: border-box;
 }
 body,
@@ -384,6 +384,26 @@ dd,
   max-height: 90vh;
   overflow: auto;
 }
+.work-period {
+  margin-top: 22px;
+}
+.work-period label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  cursor: pointer;
+}
+.work-period input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: #306bfa;
+}
+.work-period + label,
+.work-period + label + label:not(.wide) {
+  margin-top: 12px;
+}
 .inputs,
 .portfolio {
   display: grid;
@@ -554,6 +574,10 @@ select {
   }
   .grid {
     gap: 14px;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
   }
   .tabs span {
     display: none;

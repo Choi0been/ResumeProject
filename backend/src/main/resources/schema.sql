@@ -86,6 +86,22 @@ CREATE TABLE IF NOT EXISTS experience (
   FOREIGN KEY(member_id) REFERENCES members(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS employment (
+  member_id BIGINT NOT NULL,
+  position_no INT NOT NULL,
+  employer VARCHAR(255) NOT NULL,
+  employment_type ENUM('정규직','계약직','인턴','아르바이트') NOT NULL,
+  start_on DATE NOT NULL,
+  end_on DATE NULL COMMENT 'NULL이면 근무 중',
+  job_level VARCHAR(255) NOT NULL,
+  department VARCHAR(255) NOT NULL,
+  job_role VARCHAR(255) NOT NULL,
+  details MEDIUMTEXT NOT NULL,
+  PRIMARY KEY(member_id,position_no),
+  FOREIGN KEY(member_id) REFERENCES members(id) ON DELETE CASCADE,
+  CHECK (end_on IS NULL OR end_on >= start_on)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS postings (
   member_id BIGINT PRIMARY KEY,
   company TEXT NOT NULL,

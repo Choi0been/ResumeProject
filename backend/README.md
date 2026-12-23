@@ -69,10 +69,13 @@ erDiagram
     members ||--o{ languages : has
     members ||--o{ training : has
     members ||--o{ experience : has
+    members ||--o{ employment : has
     members ||--o| postings : edits
     postings ||--o{ questions : contains
     questions ||--o{ revisions : tracks
 ```
+
+근무 경력은 employment 테이블에 저장하며 end_on이 NULL이면 근무 중입니다. 스키마 자동 초기화를 비활성화한 경우 배포 전에 schema.sql의 employment 테이블 생성문을 실행하세요.
 
 이메일은 고유합니다. 이력은 회원 ID와 분류별 순번으로 식별하고, 문항의 수정 대화는 회원 ID, 문항 번호, 대화 순번으로 구분합니다. 현재 화면과 동일하게 회원당 편집 중인 공고 한 건을 관리합니다.
 
