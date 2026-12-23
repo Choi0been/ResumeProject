@@ -62,7 +62,7 @@ class SecurityConfig {
             HttpSecurity http, @Value("${FRONTEND_ORIGIN:http://localhost:5173}") String origin)
             throws Exception {
         var cors = new CorsConfiguration();
-        cors.setAllowedOrigins(List.of(origin));
+        cors.setAllowedOrigins(List.of(origin.strip().replaceFirst("/+$", "")));
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         // Only explicit Authorization headers are accepted. No session cookies.

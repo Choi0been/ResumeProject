@@ -129,10 +129,32 @@ JWT는 현재 탭의 sessionStorage에 유지됩니다. 회원가입과 로그�
 | [Bird.vue](frontend/src/Bird.vue), [style.css](frontend/src/style.css) | 캐릭터와 반응형 화면 디자인 |
 | [smoke.mjs](frontend/tests/smoke.mjs) | 브라우저 자동화 테스트 |
 
-## 빌드와 배포
+## Netlify 배포
 
-- 서버는 backend에서 `.\gradlew.bat installDist`로 빌드합니다. 실행 파일은 backend/build/install/aljaldak/bin에 생성됩니다. 배포 서버에는 DB 접속 정보, JWT_SECRET, GMS_KEY를 환경변수로 등록합니다.
-- 프론트엔드는 `frontend/`에서 `npm run build`를 실행해 `frontend/dist/`에 생성합니다. 회원 기능을 포함한 빌드에는 `VITE_API_BASE_URL`을 지정합니다. 같은 도메인에서 API를 프록시하는 경우 값은 `/api`입니다.
-- [Netlify 설정](netlify.toml)은 `frontend`를 기준 디렉토리로, `dist`를 게시 디렉토리로 사용합니다. Netlify에서는 별도로 배포한 HTTPS 백엔드 주소(예: `https://api.example.com/api`)를 VITE_API_BASE_URL로 지정한 뒤 다시 빌드합니다. 백엔드의 FRONTEND_ORIGIN에는 Netlify 사이트 원점(예: `https://example.netlify.app`)을 지정합니다.
-- VITE_API_BASE_URL 없이 빌드한 정적 사이트는 이전의 브라우저 전용 모드입니다. 인증과 AI 생성은 사용할 수 없고 프로필은 해당 브라우저에만 저장됩니다. 회원 모드에서는 API 장애가 발생해도 브라우저 전용 모드로 전환되지 않습니다.
-- 단위 테스트와 통합 테스트 방법은 [백엔드 실행 안내](backend/README.md#검증)를 참고하세요.
+GitHub 저장소 하나에서 Vue 앱은 Netlify로, Spring Boot는 Java 또는 Docker를 지원하는 서버로 배포합니다. Spring Boot가 MySQL 및 SSAFY GMS에 접속합니다.
+
+### 1. Spring Boot와 MySQL 준비
+
+1. 배포 서버에서 접근 가능한 MySQL 8 데이터베이스와 전용 계정을 준비합니다. [DB 권한 및 테이블 생성 방법](backend/README.md)을 참고하세요.
+2. 서버 배포 서비스에서 이 저장소의 `backend`를 작업 디렉토리와 Docker 빌드 컨텍스트로 선택하고 [Dockerfile](backend/Dockerfile)을 사용합니다. Java 실행 환경에서는 `cd backend` 후 `sh gradlew installDist`로 빌드하고 `build/install/aljaldak/bin/aljaldak`을 실행할 수도 있습니다.
+3. 다음 설정을 **백엔드 서비스에만** 등록하고 HTTPS 공개 주소를 발급받습니다.
+
+| 서버 환경변수 | 설정값 |
+| --- | --- |
+| DB_HOST, DB_PORT, DB_NAME | 서버에서 연결할 수 있는 MySQL 호스트, 포트, 데이터베이스 이름 |
+| DB_USER, DB_PASSWORD | MySQL 전용 계정 및 비밀번호 |
+| JWT_SECRET | 서버에서 고정해 사용할 32바이트 이상의 무작위 키 |
+| GMS_KEY | 자기소개서 생성에 사용하는 SSAFY GMS 키 |
+| FRONTEND_ORIGIN | 실제 Netlify 사이트 주소. 예: https://your-site.netlify.app |
+| PORT | 호스팅 제공자가 할당하면 자동 사용. 미지정 시 SERVER_PORT 또는 8080 |
+
+### 2. 연동된 Netlify 사이트 설정
+
+[netlify.toml](netlify.toml)에서 기준 디렉토리 `frontend`, 빌드 명령 `npm run build`, 게시 디렉토리 `dist`, Node.js 22를 정합니다. 게시 디렉토리는 기준 디렉토리에서 시작합니다.
+
+Netlify 사이트의 환경변수에 **VITE_API_BASE_URL**을 추가하고 빌드에 적용한 뒤 재배포합니다. 값은 실제 Spring Boot HTTPS 주소입니다. 예를 들어 `https://api.example.com`과 `https://api.example.com/api`는 모두 `https://api.example.com/api`로 연결됩니다. 이 값은 브라우저에 공개되므로 비밀번호나 API 키를 포함하지 마세요.
+
+- Netlify에서 긴 AI 요청은 Spring Boot로 직접 전달합니다. 백엔드 호스팅의 요청 시간 제한이 모델 응답 시간보다 긴지 확인하세요. 현재 GMS 요청 한도는 문항당 70초입니다.
+- 환경변수를 비우면 기존 브라우저 전용 모드로 빌드됩니다. 회원 기능과 AI 생성은 사용할 수 없고, 데이터는 해당 브라우저에만 저장됩니다. 서버 모드와 데이터가 자동 동기화되지 않습니다.
+- 회원 모드에서는 첫 화면에 로그인 폼이 나타납니다. 회원가입 → 이력 등록 → 로그아웃 → 재로그인 순으로 저장을 확인하세요. CORS 오류가 나면 FRONTEND_ORIGIN이 현재 사이트의 프로토콜과 도메인에 정확히 일치하는지 확인합니다. 사용자 지정 도메인으로 변경할 때도 갱신해야 합니다.
+- 테스트는 [백엔드 검증 안내](backend/README.md#검증)를 참고하세요.

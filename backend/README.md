@@ -25,7 +25,7 @@ Spring Boot 시작 시 [schema.sql](src/main/resources/schema.sql)이 없는 테
 | DB_NAME, DB_USER, DB_PASSWORD | 데이터베이스 이름, MySQL 사용자, 비밀번호 |
 | JWT_SECRET | 32바이트 이상의 무작위 서명 키. 서버에서만 관리 |
 | GMS_KEY | 자기소개서 생성 및 피드백에 사용하는 SSAFY GMS 키 |
-| SERVER_PORT | 기본값 8080 |
+| PORT, SERVER_PORT | 호스팅 환경의 PORT가 우선하며 기본값은 8080 |
 | FRONTEND_ORIGIN | 직접 교차 출처 요청을 허용할 프론트엔드 주소. 기본값 http://localhost:5173 |
 
 서명 키 생성 예시입니다. 출력값을 JWT_SECRET에 붙여 넣고 외부에 공개하지 마세요.
