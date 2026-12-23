@@ -1,35 +1,50 @@
-﻿SSAFY(삼성 청년 SW·AI 아카데미) 16기 자바 전공자반 1학기 최종 관통 프로젝트 프로토타입
+SSAFY(삼성 청년 SW·AI 아카데미) 16기 자바 전공자반 1학기 최종 관통 프로젝트 프로토타입
 
 # 알잘닭
 
 한 번 등록한 이력을 여러 기업의 자기소개서와 포트폴리오에 활용하는 취업 준비 서비스입니다. 채용 공고와 자기소개서 문항에 맞는 경험을 찾아 초안을 만들고, 문항별로 직접 편집하거나 AI에 수정을 요청할 수 있습니다.
 
-현재 **Vue 3 기반 프론트엔드 프로토타입**입니다. 로컬에서는 Vite 서버가 이력 저장과 SSAFY GMS 호출을 담당합니다.
+**Vue 3 SPA와 Spring Boot REST API**로 구성됩니다. 회원가입 후 로그인하면 계정별로 이력과 자기소개서를 MySQL에 저장합니다. 기존 로컬 JSON과 브라우저 데이터는 계정에 자동으로 가져오지 않습니다.
+
+## 디렉토리 구조
+
+```text
+frontend/             Vue, Vite, npm
+  src/                화면, 라우터, 상태 관리, PDF 출력
+  tests/              Playwright 브라우저 테스트
+  .env.example        공개 가능한 API 주소 설정 예시
+backend/              Spring Boot, Gradle
+  src/main/           Java 서버, MyBatis, SQL, GMS 프롬프트
+  src/test/           Java 단위 테스트
+.env.example          서버 전용 환경변수 예시
+netlify.toml          프론트엔드 배포 설정
+```
+
+프론트엔드의 공개 설정은 [frontend/.env.example](frontend/.env.example)을 참고해 `frontend/.env.local`에 작성합니다. 로컬 개발에서는 기본적으로 Vite가 `/api` 요청을 8080 포트로 전달합니다.
 
 ## 빠른 시작
 
-Node.js 22.12 이상과 npm을 준비합니다. 저장소를 복제한 뒤 `package.json`이 있는 디렉토리에서 실행합니다.
+Java 17 이상, MySQL 8, Node.js 22.12 이상 및 npm을 준비합니다.
+
+1. [백엔드 실행 안내](backend/README.md)에 따라 MySQL 데이터베이스와 계정을 만들고, 저장소 루트의 `.env.local`에 DB 연결 정보와 JWT_SECRET을 설정합니다. 자기소개서 생성에는 GMS_KEY가 추가로 필요합니다.
+2. 첫 번째 PowerShell 터미널에서 서버를 시작합니다.
+
+```powershell
+cd backend
+.\gradlew.bat run
+```
+
+3. 두 번째 터미널에서 저장소 루트로 이동해 프론트엔드를 시작합니다.
 
 ```bash
+cd frontend
 npm ci
 npm run dev
 ```
 
-터미널에 표시된 주소를 엽니다. 기본 주소는 [http://localhost:5173](http://localhost:5173)입니다. 처음 접속하면 빈 이력 관리 화면이 열립니다. 학력 추가 버튼으로 첫 이력을 등록하세요. GMS 키 없이도 이력을 편집하고 이력서와 포트폴리오를 PDF로 저장할 수 있습니다.
+[http://localhost:5173](http://localhost:5173)에서 회원가입을 선택하고 이름, 이메일, 비밀번호(8자 이상, UTF-8 기준 72바이트 이하)를 입력합니다. 가입 직후 자동으로 로그인됩니다. 이메일과 비밀번호로 다시 로그인하면 저장한 이력을 불러옵니다. 프로필 메뉴에서 로그아웃할 수 있습니다.
 
-### 자기소개서 생성에 필요한 GMS 설정
-
-1. 프로젝트 루트에 `.env.local` 파일을 만듭니다. [환경변수 예시](.env.example)를 참고하세요.
-2. 아래 예시 값을 발급받은 SSAFY GMS 키로 교체합니다. 이미 `.env`에 설정했다면 중복으로 입력할 필요가 없습니다.
-3. 개발 서버를 재시작합니다.
-
-```dotenv
-GMS_KEY=발급받은_GMS_키
-```
-
-키는 Vite 서버에서 읽습니다. 변수 이름에 `VITE_`를 붙이거나 실제 키를 `.env.example`에 기록하지 마세요.
-
-> 초안 생성과 수정 시 공고 정보, 질문, 검색된 이력 등이 외부 GMS API로 전송됩니다. 시연할 때는 예시 데이터를 사용하세요.
+> DB_PASSWORD, JWT_SECRET, GMS_KEY는 서버 전용입니다. 비밀값에 VITE_ 접두사를 붙이거나 저장소에 커밋하지 마세요. 초안 생성과 수정 시 공고, 질문, 검색된 이력과 피드백 등이 외부 GMS API로 전송됩니다.
 
 ## 사용 방법
 
@@ -64,65 +79,60 @@ GMS_KEY=발급받은_GMS_키
 
 **포트폴리오**에서 경험명, 역할, 활동 기간, 경험 및 성과를 등록합니다. 포트폴리오는 경험과 교육 이수를 먼저 보여 주고, **내 이력 관리 → 이력서 미리보기**에서는 학력을 먼저 보여 줍니다.
 
-두 문서 모두 브라우저에서 PDF로 내려받을 수 있습니다. Canvas에 한글을 그린 뒤 이미지로 삽입하므로 PDF의 텍스트 검색과 복사에는 제한이 있습니다.
+두 문서 모두 브라우저에서 PDF로 내려받을 수 있습니다. Pretendard 한글 글꼴을 포함한 텍스트 PDF로 출력하므로 내용을 검색하거나 선택해 복사할 수 있습니다.
 
 ## 구현 구조
 
 | 영역 | 기술과 역할 |
 | --- | --- |
 | 화면 | Vue 3 Composition API, Vue Router 해시 라우팅, Pinia 전역 상태 관리 |
-| 로컬 API | Vite 미들웨어, Node.js 파일 시스템 |
+| 서버 | Java 17+, Spring Boot, 내장 Tomcat, Spring Security, JWT |
+| 데이터 | MyBatis, MySQL 8 |
 | 자기소개서 | 키워드 기반 검색 증강 생성(RAG), SSAFY GMS Responses API |
-| PDF | HTML Canvas, jsPDF |
+| PDF | jsPDF, Pretendard TTF |
 | 브라우저 테스트 | Playwright, Microsoft Edge |
 
 ### 이력 검색과 초안 생성
 
-1. [App.vue](App.vue)에서 공고와 문항, 이력 데이터를 구성해 [store.js](store.js)의 공통 요청 함수로 전달합니다.
-2. [draft.server.js](draft.server.js)의 `retrieve()`가 문항, 직무명, 직무 내용을 단어와 두 글자 단위로 나누어 이력과 비교합니다. 수정 시에는 피드백과 현재 답변도 검색에 사용합니다.
+1. [App.vue](frontend/src/App.vue)에서 공고와 문항 데이터를 구성해 [store.js](frontend/src/store.js)의 공통 요청 함수로 전달합니다.
+2. [DraftService](backend/src/main/java/app/service/DraftService.java)의 `retrieve()`가 문항, 직무명, 직무 내용을 단어와 두 글자 단위로 나누어 이력과 비교합니다. 수정 시에는 피드백과 현재 답변도 검색에 사용합니다.
 3. 여러 이력에 공통으로 등장하는 표현보다 드물게 등장하는 표현에 높은 점수를 부여합니다. 동점이면 경험과 교육 이수를 우선해 최대 3건을 선택합니다.
-4. `complete()`가 작성 지침(`instructions`)과 문항별 정보(`input`)를 GMS의 `gpt-6-astra` 모델에 보냅니다. 제한 분량을 초과하면 한 번 더 요청합니다.
+4. `complete()`가 작성 지침(`instructions`)과 문항별 정보(`input`)를 GMS의 `gpt-6-sol` 모델에 보냅니다. 제한 분량을 초과하면 한 번 더 요청합니다.
 5. 각 문항의 결과를 모아 프로필에 저장하고 편집창을 갱신합니다.
 
-### 로컬 REST API
-
-[vite.config.js](vite.config.js)에서 개발 서버와 미리보기 서버에 다음 경로를 등록합니다.
+### REST API
 
 | 메서드 | 경로 | 기능 |
 | --- | --- | --- |
-| GET | `/api/profile` | 저장된 프로필을 조회합니다. 처음에는 `null`을 반환하고 빈 이력 입력 화면이 열립니다. |
-| PUT | `/api/profile` | 이력, 공고, 문항, 답변, 대화 내역을 포함한 프로필 전체를 저장합니다. |
-| POST | `/api/draft` | 전체 문항의 초안을 생성하거나 선택한 한 문항을 수정합니다. |
+| POST | `/api/auth/signup` | 이름, 이메일, 비밀번호로 가입 후 JWT 발급 |
+| POST | `/api/auth/login` | 이메일과 비밀번호 확인 후 JWT 발급 |
+| POST | `/api/auth/logout` | 현재 로그인 세션 무효화 |
+| GET | `/api/profile` | 로그인한 회원의 이름, 이력, 공고, 자기소개서 조회 |
+| PUT | `/api/profile` | 프로필 전체를 트랜잭션으로 저장 |
+| POST | `/api/draft` | 로그인한 회원의 이력을 검색해 한 문항의 초안 생성 또는 수정 |
 
-브라우저의 `localStorage.demoKey`를 `X-Demo` 헤더로 보내고, 서버는 `.local/<식별자>.json`에 프로필을 저장합니다. 브라우저나 접속 주소가 달라지거나 사이트 데이터를 삭제하면 기존 프로필이 보이지 않을 수 있습니다.
-
-체험 계정의 로그인 상태와 브라우저 식별자는 사용자 인증을 보장하지 않습니다. 공개 서비스에서 실제 개인정보를 처리하려면 서버 측 인증, 사용자별 접근 권한 검증, GMS 호출 제한이 필요합니다.
+JWT는 현재 탭의 sessionStorage에 유지됩니다. 회원가입과 로그인 이외의 API에는 인증이 필요합니다. 토큰이 만료되거나 무효화되면 로그인 화면으로 돌아갑니다.
 
 ## 주요 파일
 
 | 파일 | 역할 |
 | --- | --- |
-| [main.js](main.js) | Vue 초기화, 페이지 경로와 로그인 상태에 따른 이동 관리 |
-| [App.vue](App.vue) | 이력 입력, 자기소개서 작성과 수정, 문서 미리보기 |
-| [model.js](model.js) | 이력 분류, 입력 필드, 빈 프로필 기본값 |
-| [store.js](store.js) | Pinia 상태와 API 요청 |
-| [vite.config.js](vite.config.js) | 로컬 API, 프로필 저장, 서버 환경변수 로딩 |
-| [draft.server.js](draft.server.js) | 이력 검색, 프롬프트 구성, GMS 요청과 응답 처리 |
-| [pdf.js](pdf.js) | PDF 페이지 구성 및 다운로드 |
-| [Bird.vue](Bird.vue), [style.css](style.css) | 캐릭터와 반응형 화면 디자인 |
-| [smoke.mjs](smoke.mjs) | 브라우저 자동화 테스트 |
+| [main.js](frontend/src/main.js) | Vue 초기화, 페이지 경로와 로그인 상태에 따른 이동 관리 |
+| [App.vue](frontend/src/App.vue) | 이력 입력, 자기소개서 작성과 수정, 문서 미리보기 |
+| [model.js](frontend/src/model.js) | 이력 분류, 입력 필드, 빈 프로필 기본값 |
+| [store.js](frontend/src/store.js) | Pinia 상태와 API 요청 |
+| [vite.config.js](frontend/vite.config.js) | 개발 및 미리보기 서버의 /api 프록시 |
+| [Login.vue](frontend/src/Login.vue) | 로그인 및 회원가입 |
+| [backend](backend/README.md) | 인증, 이력 저장, 검색 및 GMS 연동 |
+| [instructions.txt](backend/src/main/resources/instructions.txt) | 자기소개서 프롬프트 |
+| [pdf.js](frontend/src/pdf.js) | PDF 페이지 구성 및 다운로드 |
+| [Bird.vue](frontend/src/Bird.vue), [style.css](frontend/src/style.css) | 캐릭터와 반응형 화면 디자인 |
+| [smoke.mjs](frontend/tests/smoke.mjs) | 브라우저 자동화 테스트 |
 
-## 빌드 및 테스트
+## 빌드와 배포
 
-| 명령어 | 용도 |
-| --- | --- |
-| `npm run dev` | 로컬 개발 서버 실행 |
-| `npm run build` | 배포용 정적 파일을 `dist/`에 생성 |
-| `npm run preview` | 빌드 결과와 로컬 API를 함께 확인 |
-| `node smoke.mjs` | 별도 테스트 서버를 실행해 Edge에서 주요 동작 검증 |
-
-브라우저 테스트에는 Microsoft Edge가 필요합니다. GMS 응답을 모의 처리하므로 실제 API 키나 사용량 없이 실행할 수 있습니다. 이력 저장과 새로고침, 공고 필수 입력, 문항별 수정, 전체 재작성, 저장 실패 시 기존 답변 유지, PDF 다운로드를 확인합니다. 실제 모델의 응답 품질은 별도로 확인해야 합니다.
-
-## Netlify 정적 배포
-
-빌드 명령은 npm run build, 게시 디렉토리는 dist입니다. 프로필 API에 연결되지 않으면 이력을 현재 브라우저의 localStorage에만 저장합니다. 같은 주소와 브라우저에서 새로고침해도 유지되지만 사이트 데이터를 삭제하면 사라지며 서버와 자동으로 동기화되지 않습니다. 공용 기기에서는 개인정보를 입력하지 마세요. AI 초안 생성과 수정에는 별도의 /api/draft 서버가 필요합니다.
+- 서버는 backend에서 `.\gradlew.bat installDist`로 빌드합니다. 실행 파일은 backend/build/install/aljaldak/bin에 생성됩니다. 배포 서버에는 DB 접속 정보, JWT_SECRET, GMS_KEY를 환경변수로 등록합니다.
+- 프론트엔드는 `frontend/`에서 `npm run build`를 실행해 `frontend/dist/`에 생성합니다. 회원 기능을 포함한 빌드에는 `VITE_API_BASE_URL`을 지정합니다. 같은 도메인에서 API를 프록시하는 경우 값은 `/api`입니다.
+- [Netlify 설정](netlify.toml)은 `frontend`를 기준 디렉토리로, `dist`를 게시 디렉토리로 사용합니다. Netlify에서는 별도로 배포한 HTTPS 백엔드 주소(예: `https://api.example.com/api`)를 VITE_API_BASE_URL로 지정한 뒤 다시 빌드합니다. 백엔드의 FRONTEND_ORIGIN에는 Netlify 사이트 원점(예: `https://example.netlify.app`)을 지정합니다.
+- VITE_API_BASE_URL 없이 빌드한 정적 사이트는 이전의 브라우저 전용 모드입니다. 인증과 AI 생성은 사용할 수 없고 프로필은 해당 브라우저에만 저장됩니다. 회원 모드에서는 API 장애가 발생해도 브라우저 전용 모드로 전환되지 않습니다.
+- 단위 테스트와 통합 테스트 방법은 [백엔드 실행 안내](backend/README.md#검증)를 참고하세요.

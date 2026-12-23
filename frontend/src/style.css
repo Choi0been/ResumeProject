@@ -390,6 +390,29 @@ dd,
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 18px;
 }
+.limit-input {
+  position: relative;
+  margin-top: 8px;
+}
+.limit-input input {
+  margin: 0;
+  padding-right: 46px;
+  appearance: textfield;
+}
+.limit-input input::-webkit-inner-spin-button,
+.limit-input input::-webkit-outer-spin-button {
+  appearance: none;
+}
+.limit-input > div {
+  position: absolute;
+  inset: 2px 3px 2px auto;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+}
+.limit-input button {
+  padding: 0 10px;
+  border-radius: 4px;
+}
 label {
   display: block;
   margin-top: 22px;

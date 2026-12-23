@@ -23,12 +23,15 @@ export const fields = [
   ["교육명", "교육기관", "시작일", "종료일", "교육 내용"],
   ["경험명", "역할", "시작일", "종료일", "경험 및 성과"],
 ];
-export const emptyProfile = {
-  name: "사용자",
+export const emptyLetter = () => ({
   company: "",
   jobTitle: "",
   jobDescription: "",
   url: "",
   questions: [{ q: "", limit: 500, answer: "" }],
+});
+export const emptyProfile = {
+  name: "사용자",
+  ...emptyLetter(),
   rows: groups.map(() => []),
 };

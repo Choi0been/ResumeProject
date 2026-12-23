@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { ref, computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
@@ -14,11 +14,13 @@ import {
   School,
   Landmark,
   ChevronDown,
+  ChevronUp,
   Eye,
   X,
   Download,
   Lightbulb,
   Sparkles,
+  RotateCcw,
   Send,
   UserRound,
   FilePenLine,
@@ -26,7 +28,7 @@ import {
 } from "lucide-vue-next";
 import Bird from "./Bird.vue";
 import { useProfile, request } from "./store";
-import { groups, fields } from "./model";
+import { groups, fields, emptyLetter } from "./model";
 import { download } from "./pdf";
 const store = useProfile(),
   route = useRoute(),
@@ -65,11 +67,16 @@ function toast(t) {
   timer = setTimeout(() => (msg.value = ""), 3200);
 }
 onMounted(() => store.loadProfile());
-function login(value) {
-  store.logged = value;
-  localStorage.logout = value ? "0" : "1";
+async function logout() {
   menu.value = false;
-  router.replace(value ? "/" : "/login");
+  try {
+    await store.logout();
+  } catch {
+    window.alert(
+      "이 탭에서 로그아웃했습니다. 서버 세션 종료는 확인되지 않았습니다.",
+    );
+  }
+  await router.replace("/login");
 }
 function edit(i = -1) {
   index.value = i;
@@ -89,8 +96,21 @@ const feedback = ref([]),
   revisionIndex = ref(null),
   letterError = ref(""),
   pending = ref("");
+function adjustLimit(item, direction) {
+  item.limit = Math.max(
+    1,
+    Math.min(10000, Math.trunc(item.limit) + direction * 50),
+  );
+}
 async function save(action, target) {
   if (busy.value) return;
+  if (
+    action === "resetLetter" &&
+    !window.confirm(
+      "공고 정보와 모든 문항, 답변, 피드백을 삭제할까요? 등록한 이력은 유지됩니다.",
+    )
+  )
+    return;
   letterError.value = "";
   revisionIndex.value = action === "revise" ? target : null;
   pending.value =
@@ -103,7 +123,9 @@ async function save(action, target) {
   try {
     const data = JSON.parse(JSON.stringify(d.value)),
       list = data.rows[g.value];
-    if (action === "name") {
+    if (action === "resetLetter") {
+      Object.assign(data, emptyLetter());
+    } else if (action === "name") {
       data.name = row.value[0].trim();
       if (!data.name) return toast("이름을 입력해 주세요.");
     } else if (action === "edit") {
@@ -133,34 +155,50 @@ async function save(action, target) {
         letterError.value = "기업명, 직무명, 직무 내용을 모두 입력해 주세요.";
         return;
       }
-      const answers = await request("draft", {
-        company,
-        jobTitle,
-        jobDescription,
-        rows: data.rows,
-        url: data.url,
-        questions: selected.map(({ q, limit }) => ({ q, limit })),
-        revision: revise
-          ? {
-              answer: item.answer,
-              feedback: message,
-              history: (item.chat || []).map((turn) => turn.feedback).slice(-6),
-            }
-          : undefined,
-      });
-      selected.forEach((q, i) =>
-        Object.assign(q, {
-          answer: answers[i],
+      for (const [i, question] of selected.entries()) {
+        if (!revise)
+          pending.value = `초안 작성 중 (${i + 1}/${selected.length})`;
+        const answers = await request("draft", {
+          company,
+          jobTitle,
+          jobDescription,
+
+          url: data.url,
+          questions: [{ q: question.q, limit: question.limit }],
+          revision: revise
+            ? {
+                answer: item.answer,
+                feedback: message,
+                history: (item.chat || [])
+                  .map((turn) => turn.feedback)
+                  .slice(-6),
+              }
+            : undefined,
+        });
+        const answer = answers?.[0];
+        if (
+          !Array.isArray(answers) ||
+          typeof answer !== "string" ||
+          !answer.trim()
+        )
+          throw Error("초안 생성 결과가 비어 있습니다. 다시 시도해 주세요.");
+        Object.assign(question, {
+          answer,
           generated: true,
           chat: revise
-            ? [...(q.chat || []), { feedback: message, answer: answers[i] }]
+            ? [...(question.chat || []), { feedback: message, answer }]
             : [],
-        }),
-      );
+        });
+      }
+      pending.value = "저장 중…";
     }
     await store.saveProfile(data);
     if (action === "revise") feedback.value[target] = "";
-    if (action === "draft") feedback.value = [];
+    if (action === "draft" || action === "resetLetter") feedback.value = [];
+    if (action === "resetLetter") {
+      toast("자기소개서 내용을 초기화했습니다.");
+      return;
+    }
     modal.value = "";
     toast(
       action === "draft"
@@ -257,16 +295,14 @@ async function exportPdf() {
             "
           >
             이름 변경</button
-          ><button @click="login(false)">로그아웃</button>
+          ><button v-if="!store.browserOnly" :disabled="busy" @click="logout()">
+            로그아웃
+          </button>
         </div>
       </div>
     </div>
   </header>
-  <main class="wrap" v-if="page === '/login'">
-    <h1>알잘닭</h1>
-    <button class="primary" @click="login(true)">체험 계정으로 시작하기</button>
-  </main>
-  <main class="wrap" v-else-if="d">
+  <main class="wrap" v-if="d">
     <div class="heading">
       <div>
         <h1>
@@ -288,6 +324,15 @@ async function exportPdf() {
       </div>
       <button class="outline" v-if="page === '/'" @click="modal = 'preview'">
         <Eye />이력서 미리보기
+      </button>
+      <button
+        v-if="page === '/letter'"
+        type="button"
+        class="outline"
+        :disabled="busy"
+        @click="save('resetLetter')"
+      >
+        <RotateCcw />내용 초기화
       </button>
       <button
         class="primary"
@@ -361,14 +406,35 @@ async function exportPdf() {
               placeholder="지원 동기를 작성해 주세요."
             ></textarea>
           </label>
-          <label
-            >제한 분량 (자)<input
+          <label :for="'limit-' + i">제한 분량 (자)</label>
+          <div class="limit-input">
+            <input
+              :id="'limit-' + i"
               required
               type="number"
               min="1"
               max="10000"
               v-model="item.limit"
-          /></label>
+              @keydown.up.prevent="adjustLimit(item, 1)"
+              @keydown.down.prevent="adjustLimit(item, -1)"
+            />
+            <div>
+              <button
+                type="button"
+                aria-label="50자 늘리기"
+                @click="adjustLimit(item, 1)"
+              >
+                <ChevronUp />
+              </button>
+              <button
+                type="button"
+                aria-label="50자 줄이기"
+                @click="adjustLimit(item, -1)"
+              >
+                <ChevronDown />
+              </button>
+            </div>
+          </div>
           <label v-if="item.generated || item.answer"
             >답변 · {{ item.answer.length }} / {{ item.limit }}자<textarea
               form="answer-editor"
@@ -626,6 +692,11 @@ async function exportPdf() {
         </div>
       </form>
     </div>
+  </main>
+  <main class="wrap" v-else-if="store.loadError">
+    <p role="alert">{{ store.loadError }}</p>
+    <button @click="store.loadProfile()">다시 시도</button>
+    <button v-if="!store.browserOnly" @click="logout">로그아웃</button>
   </main>
   <p v-else>이력을 불러오는 중입니다.</p>
   <div class="toast" role="status" v-if="msg">{{ msg }}</div>

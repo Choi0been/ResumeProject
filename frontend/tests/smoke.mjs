@@ -1,33 +1,11 @@
-﻿import { chromium } from "playwright";
+import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 
 import { createServer as vite } from "vite";
 const calls = [];
-process.env.GMS_KEY = "test-only";
-const originalFetch = globalThis.fetch;
-globalThis.fetch = async (url, options) => {
-  assert.equal(url, "https://gms.ssafy.io/gmsapi/api.openai.com/v1/responses");
-  assert.equal(options.method, "POST");
-  assert.equal(options.headers.Authorization, "Bearer test-only");
-  const body = JSON.parse(options.body);
-  assert.equal(body.model, "gpt-6-astra");
-  assert.ok(body.instructions);
-  const context = JSON.parse(body.input);
-  calls.push(context);
-  const text = context.수정요청 ? "피드백 반영 결과" : context.질문 + " 초안";
-  return Response.json({
-    status: "completed",
-    output: [
-      { type: "reasoning" },
-      {
-        type: "message",
-        role: "assistant",
-        content: [{ type: "output_text", text }],
-      },
-    ],
-  });
-};
 const server = await vite({
+  root: fileURLToPath(new URL("../", import.meta.url)),
   server: { host: "127.0.0.1", port: 5199, open: false },
 });
 await server.listen();
@@ -38,21 +16,32 @@ try {
   p.on("pageerror", console.error);
   await p.goto(server.resolvedUrls.local[0]);
   const click = (t) => p.getByText(t, { exact: true }).first().click();
-  const offline = await b.newPage();
-  offline.setDefaultTimeout(5000);
-  await offline.route("**/api/profile", (route) =>
-    route.fulfill({ status: 404, body: "Not found" }),
-  );
-  await offline.goto(server.resolvedUrls.local[0]);
-  await offline.getByText("이력은 이 브라우저에만", { exact: false }).waitFor();
-  await offline.getByRole("button", { name: "학력 추가" }).click();
-  await offline.getByLabel("학교 구분").selectOption({ label: "고등학교" });
-  await offline.getByLabel("학교명").fill("테스트고등학교");
-  await offline.getByRole("button", { name: "저장" }).click();
-  await offline.getByText("테스트고등학교").waitFor();
-  await offline.reload();
-  await offline.getByText("테스트고등학교").waitFor();
-  await offline.close();
+  const email = crypto.randomUUID() + "@example.test";
+  const password = crypto.randomUUID();
+  await click("회원가입");
+  await p.getByLabel("이름").fill("테스트");
+  await p.getByLabel("이메일").fill(email);
+  await p.getByLabel("비밀번호").fill(password);
+  await p.getByRole("button", { name: "회원가입" }).click();
+  await p.route("**/api/draft", async (route) => {
+    const data = route.request().postDataJSON();
+    assert.ok(route.request().headers().authorization);
+    assert.equal(data.rows, undefined);
+    const { q, limit } = data.questions[0];
+    calls.push({
+      기업명: data.company,
+      직무명: data.jobTitle,
+      직무내용: data.jobDescription,
+      기업도메인: data.url ? new URL(data.url).hostname : undefined,
+      현재답변: data.revision?.answer,
+      수정요청: data.revision?.feedback,
+      이전피드백: data.revision?.history,
+      제한글자수: limit,
+    });
+    await route.fulfill({
+      json: [data.revision ? "피드백 반영 결과" : q + " 초안"],
+    });
+  });
   await p.locator(".empty").waitFor();
   assert.equal(await p.locator("article").count(), 0);
   await click("학력 추가");
@@ -111,8 +100,7 @@ try {
   await p.waitForSelector(".toast");
   await answer.first().waitFor();
   assert.equal(await answer.count(), 2);
-  assert.equal(calls[1].이력[0].자격증명, "정보처리기사");
-  assert.equal(calls[1].이력.length, 2);
+
   assert.equal(calls[0].기업도메인, undefined);
   await link.fill("https://example.org");
   await answer.first().fill("직접 수정");
@@ -135,6 +123,43 @@ try {
   await p.getByLabel("기업명", { exact: true }).fill("새 기업");
   await p.getByLabel("질문").first().fill("협업 경험");
   await p.getByLabel("질문").last().fill("직무 역량");
+  // 응답이 오지 않는 생성/저장 요청을 짧은 타이머로 재현한다.
+  await p.evaluate(() => {
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    window.restoreTimeout = () => {
+      AbortSignal.timeout = timeout;
+    };
+    AbortSignal.timeout = (ms) =>
+      timeout(ms === 75000 || ms === 10000 ? 350 : ms);
+  });
+  for (const path of ["draft", "profile"]) {
+    await p.route(
+      "**/api/" + path,
+      async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        await route.abort().catch(() => {});
+      },
+      { times: 1 },
+    );
+    await click("초안 다시 쓰기");
+    await p
+      .getByRole("alert")
+      .filter({
+        hasText:
+          path === "draft"
+            ? "초안 생성 시간이 초과"
+            : "저장 서버의 응답 시간이 초과",
+      })
+      .waitFor();
+    assert.ok(
+      await p.getByRole("button", { name: "초안 다시 쓰기" }).isEnabled(),
+    );
+    assert.match(await answer.first().inputValue(), /기존 답변/);
+    assert.equal(await p.locator(".feedback p").count(), 2);
+  }
+  await p.evaluate(() => {
+    window.restoreTimeout();
+  });
   await p.route(
     "**/api/profile",
     (route) =>
@@ -148,13 +173,13 @@ try {
   await p.getByRole("alert").waitFor();
   assert.match(await answer.first().inputValue(), /기존 답변/);
   assert.equal(await p.locator(".feedback p").count(), 2);
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 7);
   await click("초안 다시 쓰기");
   await p.waitForFunction(
     () =>
       document.querySelector('textarea[rows="6"]')?.value === "협업 경험 초안",
   );
-  assert.equal(calls.length, 7);
+  assert.equal(calls.length, 9);
   assert.equal(calls[3].제한글자수, 50);
   for (const context of calls.slice(3)) {
     assert.equal(context.기업명, "새 기업");
@@ -164,6 +189,32 @@ try {
   }
   assert.equal(await answer.last().inputValue(), "직무 역량 초안");
   assert.equal(await p.locator(".feedback p").count(), 0);
+  p.once("dialog", (dialog) => dialog.dismiss());
+  await click("내용 초기화");
+  assert.equal(await answer.count(), 2);
+  p.once("dialog", (dialog) => dialog.accept());
+  await click("내용 초기화");
+  await p.getByText("자기소개서 내용을 초기화했습니다.").waitFor();
+  await p.reload();
+  await p.getByText("초안 생성", { exact: true }).waitFor();
+  for (const label of [
+    "기업명",
+    "직무명",
+    "직무 내용",
+    "기업 인재상 링크 (선택)",
+    "질문",
+  ]) {
+    assert.equal(await p.getByLabel(label, { exact: true }).inputValue(), "");
+  }
+  assert.equal(await p.getByLabel("제한 분량 (자)").inputValue(), "500");
+  assert.equal(await answer.count(), 0);
+  assert.equal(await p.locator(".feedback").count(), 0);
+  await p.locator(".account button").first().click();
+  await click("로그아웃");
+  await p.getByLabel("이메일").fill(email);
+  await p.getByLabel("비밀번호").fill(password);
+  await p.getByRole("button", { name: "로그인" }).click();
+  await click("테스트대학교");
   await click("포트폴리오");
   const dl = p.waitForEvent("download");
   await click("PDF 다운로드");
@@ -174,5 +225,4 @@ try {
 } finally {
   await b.close();
   await server.close();
-  globalThis.fetch = originalFetch;
 }

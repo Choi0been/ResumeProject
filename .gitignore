@@ -5,3 +5,10 @@ dist
 .env
 .env.*
 !.env.example
+
+backend/.gradle/
+backend/build/
+backend/bin/
+backend/.settings/
+backend/.classpath
+backend/.project
