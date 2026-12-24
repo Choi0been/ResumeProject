@@ -3,7 +3,9 @@ WORKDIR /workspace
 COPY gradlew build.gradle settings.gradle ./
 COPY gradle/ gradle/
 COPY src/ src/
-RUN sed -i 's/\r$//' gradlew && sh gradlew --no-daemon test installDist
+RUN sed -i 's/\r$//' gradlew \
+    && sh gradlew --no-daemon test installDist \
+    && chmod -R a+rX build/install
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
